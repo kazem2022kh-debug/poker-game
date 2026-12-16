@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>نادي البوكر الملكي - My Poker Club</title>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    :root {
+      --felt-dark: #0b3d24;
+      --felt-light: #146c43;
+      --rail: #3d2212;
+      --gold: #f5c542;
+      --gold-dark: #c9971a;
+      --bg: #090d16;
+      --panel: rgba(15, 23, 42, 0.92);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
+    body {
+      background: radial-gradient(circle at center, #141e33 0%, var(--bg) 100%);
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow-x: hidden;
+    }
+
+    /* الشريط العلوي */
+    .top-bar {
+      width: 100%;
+      max-width: 720px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      border-bottom: 1px solid rgba(245, 197, 66, 0.25);
+      gap: 8px;
+    }
+    .brand { font-weight: 800; color: var(--gold); font-size: 1rem; display: flex; align-items: center; gap: 6px; }
+    .balance-box {
+      background: rgba(245, 197, 66, 0.14);
+      border: 1px solid var(--gold);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-weight: 700;
+      color: var(--gold);
+      font-size: 0.9rem;
+    }
+    .mode-switch {
+      display: flex;
+      gap: 6px;
+    }
+    .mode-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+      color: #111;
+      border-color: var(--gold);
+    }
+
+    /* شريط الحالة */
+    .status-banner {
+      margin-top: 8px;
+      padding: 6px 16px;
+      border-radius: 20px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.88rem;
+      color: #e2e8f0;
+      text-align: center;
+      max-width: 92%;
+    }
+
+    /* طاولة البوكر */
+    .table-wrap {
+      width: 94%;
+      max-width: 580px;
+      margin: 10px auto;
+      padding: 12px;
+      background: linear-gradient(145deg, #4f2c17, var(--rail));
+      border-radius: 130px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.75), inset 0 2px 6px rgba(255,255,255,0.15);
+    }
+    .table-felt {
+      background: radial-gradient(ellipse at center, var(--felt-light) 0%, var(--felt-dark) 100%);
+      border-radius: 118px;
+      padding: 18px 12px;
+      border: 3px solid rgba(245, 197, 66, 0.35);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 350px;
+      position: relative;
+    }
+
+    /* منطقة اللاعب */
+    .player-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .player-tag {
+      background: rgba(0,0,0,0.65);
+      padding: 3px 12px;
+      border-radius: 12px;
+      font-size: 0.82rem;
+      border: 1px solid rgba(255,255,255,0.15);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot-online { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; }
+
+    /* الأوراق */
+    .cards-row {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      min-height: 68px;
+      align-items: center;
+    }
+    .card {
+      width: 46px;
+      height: 66px;
+      background: #fff;
+      border-radius: 7px;
+      color: #111;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4px 5px;
+      font-weight: 800;
+      font-size: 0.92rem;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+      border: 1px solid #cbd5e1;
+      animation: dealPop 0.25s ease-out;
+    }
+    .card.red { color: #dc2626; }
+    .card.back {
+      background: repeating-linear-gradient(45deg, #1e3a8a, #1e3a8a 6px, #1d4ed8 6px, #1d4ed8 12px);
+      border: 2px solid #fff;
+    }
+    .card-center { font-size: 1.2rem; align-self: center; line-height: 1; }
+    @keyframes dealPop {
+      from { transform: scale(0.75) translateY(-10px); opacity: 0; }
+      to { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    /* منتصف الطاولة والرهان */
+    .center-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .pot-badge {
+      background: rgba(0, 0, 0, 0.6);
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      padding: 4px 14px;
+      border-radius: 16px;
+      font-weight: 800;
+      font-size: 0.92rem;
+    }
+
+    /* أزرار التحكم */
+    .controls {
+      width: 100%;
+      max-width: 580px;
+      padding: 12px;
+      background: var(--panel);
+      border-top: 1px solid rgba(255,255,255,0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .action-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .btn {
+      padding: 12px 8px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-fold { background: #dc2626; color: #fff; }
+    .btn-call { background: #2563eb; color: #fff; }
+    .btn-raise { background: linear-gradient(135deg, var(--gold), var(--gold-dark)); color: #111; }
+    .btn-start {
+      width: 100%;
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      color: #fff;
+      font-size: 1rem;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="brand">♠️ نادي البوكر</div>
+    <div class="mode-switch">
+      <button id="btnModeBot" class="mode-btn active" onclick="setMode('bot')">🤖 ضد البوت</button>
+      <button id="btnModeOnline" class="mode-btn" onclick="setMode('online')">🌍 طاولة أشخاص</button>
+    </div>
+    <div class="balance-box">💰 <span id="chips">5000</span></div>
+  </div>
+
+  <div id="statusText" class="status-banner">اختر وضع اللعب واضغط "ابدأ جولة جديدة"</div>
+
+  <div class="table-wrap">
+    <div class="table-felt">
+      <!-- الخصم -->
+      <div class="player-zone">
+        <div class="player-tag">
+          <span class="dot-online"></span>
+          <span id="oppName">البوت الذكي</span>
+        </div>
+        <div id="oppCards" class="cards-row"></div>
+      </div>
+
+      <!-- الرهان وأوراق الطاولة -->
+      <div class="center-zone">
+        <div class="pot-badge">الرهان الكلي: <span id="potAmount">0</span></div>
+        <div id="boardCards" class="cards-row"></div>
+      </div>
+
+      <!-- اللاعب -->
+      <div class="player-zone">
+        <div id="myCards" class="cards-row"></div>
+        <div class="player-tag">
+          <span class="dot-online"></span>
+          <span id="myName">أنت (غيث)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="btnNewRound" class="btn btn-start" onclick="startRound()">ابدأ جولة جديدة</button>
+    <div class="action-row">
+      <button id="btnFold" class="btn btn-fold" onclick="playerAction('fold')" disabled>انسحاب (Fold)</button>
+      <button id="btnCall" class="btn btn-call" onclick="playerAction('call')" disabled>مجاراة (Call)</button>
+      <button id="btnRaise" class="btn btn-raise" onclick="playerAction('raise')" disabled>زيادة +200</button>
+    </div>
+  </div>
+
+  <script>
+    const SERVER_URL = "https://poker-server-988k.onrender.com";
+    let socket = null;
+    let gameMode = 'bot'; // 'bot' أو 'online'
+    let chips = 5000;
+    let pot = 0;
+    let roomId = null;
+    let myHand = [];
+    let oppHand = [];
+    let fullBoard = [];
+    let stage = 0;
+    let roundActive = false;
+
+    const suits = [
+      { sym: '&spades;', code: 'S', red: false },
+      { sym: '&hearts;', code: 'H', red: true },
+      { sym: '&diams;', code: 'D', red: true },
+      { sym: '&clubs;', code: 'C', red: false }
+    ];
+    const ranks = [
+      { val: 2, label: '2' }, { val: 3, label: '3' }, { val: 4, label: '4' },
+      { val: 5, label: '5' }, { val: 6, label: '6' }, { val: 7, label: '7' },
+      { val: 8, label: '8' }, { val: 9, label: '9' }, { val: 10, label: '10' },
+      { val: 11, label: 'J' }, { val: 12, label: 'Q' }, { val: 13, label: 'K' },
+      { val: 14, label: 'A' }
+    ];
+
+    function updateUI() {
+      document.getElementById('chips').textContent = chips;
+      document.getElementById('potAmount').textContent = pot;
+    }
+
+    function setStatus(msg) {
+      document.getElementById('statusText').textContent = msg;
+    }
+
+    function setActionsEnabled(enabled) {
+      document.getElementById('btnFold').disabled = !enabled;
+      document.getElementById('btnCall').disabled = !enabled;
+      document.getElementById('btnRaise').disabled = !enabled;
+    }
+
+    function renderCards(containerId, cards, hidden = false) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = '';
+      cards.forEach(c => {
+        const div = document.createElement('div');
+        if (hidden) {
+          div.className = 'card back';
+        } else {
+          div.className = 'card' + (c.red ? ' red' : '');
+          div.innerHTML = `<div>${c.label}</div><div class="card-center">${c.sym}</div><div style="align-self:flex-end">${c.label}</div>`;
+        }
+        el.appendChild(div);
+      });
+    }
+
+    function setMode(mode) {
+      gameMode = mode;
+      roundActive = false;
+      setActionsEnabled(false);
+      document.getElementById('btnNewRound').disabled = false;
+      document.getElementById('btnModeBot').classList.toggle('active', mode === 'bot');
+      document.getElementById('btnModeOnline').classList.toggle('active', mode === 'online');
+      document.getElementById('oppCards').innerHTML = '';
+      document.getElementById('boardCards').innerHTML = '';
+      document.getElementById('myCards').innerHTML = '';
+      pot = 0;
+      updateUI();
+
+      if (mode === 'bot') {
+        document.getElementById('oppName').textContent = 'البوت الذكي';
+        setStatus('وضع التدريب ضد البوت جاهز. اضغط "ابدأ جولة جديدة"');
+      } else {
+        document.getElementById('oppName').textContent = 'بانتظار خصم...';
+        setStatus('وضع اللعب مع الأشخاص متصل بالخادم. اضغط "ابدأ جولة جديدة" للبحث عن خصم');
+        initSocket();
+      }
+    }
+
+    function initSocket() {
+      if (socket) return;
+      socket = io(SERVER_URL, { transports: ['websocket', 'polling'] });
+
+      socket.on('connect', () => {
+        if (gameMode === 'online') setStatus('متصل بالخادم بنجاح! اضغط "ابدأ جولة جديدة" للبحث عن لاعب');
+      });
+
+      socket.on('waiting', (data) => {
+        setStatus(data.msg + ' (افتح اللعبة من متصفح أو هاتف آخر للدخول كخصم)');
+      });
+
+      socket.on('matchStart', (data) => {
+        roomId = data.roomId;
+        myHand = data.myHand;
+        pot = data.pot;
+        chips -= 100;
+        roundActive = true;
+        document.getElementById('oppName').textContent = data.opponentName;
+        renderCards('myCards', myHand, false);
+        renderCards('oppCards', [{}, {}], true);
+        renderCards('boardCards', [], false);
+        updateUI();
+        setActionsEnabled(true);
+        setStatus('بدأت المباراة ضد ' + data.opponentName + '! اختر حركتك');
+      });
+
+      socket.on('opponentActed', (data) => {
+        pot = data.pot;
+        updateUI();
+        setStatus('الخصم قام بالرهان! دورك الآن');
+        setActionsEnabled(true);
+      });
+
+      socket.on('nextStage', (data) => {
+        pot = data.pot;
+        updateUI();
+        renderCards('boardCards', data.board, false);
+        setActionsEnabled(true);
+        setStatus('تم كشف أوراق الطاولة! اختر حركتك للمرحلة التالية');
+      });
+
+      socket.on('opponentFolded', (data) => {
+        chips += data.pot;
+        pot = 0;
+        roundActive = false;
+        updateUI();
+        setActionsEnabled(false);
+        document.getElementById('btnNewRound').disabled = false;
+        setStatus('🎉 انسحب الخصم! ربحت الرهان بالكامل');
+      });
+
+      socket.on('showdown', (data) => {
+        renderCards('boardCards', data.board, false);
+        renderCards('oppCards', data.oppHand, false);
+        const myScore = evaluateSimple(myHand.concat(data.board));
+        const oppScore = evaluateSimple(data.oppHand.concat(data.board));
+        if (myScore >= oppScore) {
+          chips += data.pot;
+          setStatus('🏆 مبروك! أوراقك أقوى وربحت ' + data.pot + ' فيشة!');
+        } else {
+          setStatus('خسرت الجولة! أوراق الخصم كانت أقوى');
+        }
+        pot = 0;
+        roundActive = false;
+        updateUI();
+        setActionsEnabled(false);
+        document.getElementById('btnNewRound').disabled = false;
+      });
+    }
+
+    function createDeck() {
+      const deck = [];
+      for (let s of suits) for (let r of ranks) deck.push({ val: r.val, label: r.label, sym: s.sym, code: s.code, red: s.red });
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function evaluateSimple(cards) {
+      const counts = {};
+      let high = 0;
+      cards.forEach(c => {
+        counts[c.val] = (counts[c.val] || 0) + 1;
+        if (c.val > high) high = c.val;
+      });
+      let pairs = 0, trips = 0, quads = 0;
+      Object.values(counts).forEach(v => {
+        if (v === 2) pairs++;
+        if (v === 3) trips++;
+        if (v === 4) quads++;
+      });
+      if (quads) return 700 + high;
+      if (trips && pairs) return 600 + high;
+      if (trips) return 300 + high;
+      if (pairs >= 2) return 200 + high;
+      if (pairs === 1) return 100 + high;
+      return high;
+    }
+
+    function startRound() {
+      if (chips < 100) {
+        chips = 2000;
+        setStatus('تم شحن رصيدك مجاناً بـ 2000 فيشة!');
+      }
+
+      if (gameMode === 'online') {
+        initSocket();
+        document.getElementById('btnNewRound').disabled = true;
+        setStatus('جاري الاتصال بالخادم والبحث عن لاعب... (قد يستغرق 30 ثانية في أول اتصال)');
+        socket.emit('findMatch', { name: 'غيث' });
+        return;
+      }
+
+      // وضع البوت
+      const deck = createDeck();
+      myHand = [deck.pop(), deck.pop()];
+      oppHand = [deck.pop(), deck.pop()];
+      fullBoard = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+      stage = 1;
+      chips -= 100;
+      pot = 200;
+      roundActive = true;
+
+      renderCards('myCards', myHand, false);
+      renderCards('oppCards', oppHand, true);
+      renderCards('boardCards', [], false);
+      updateUI();
+      setActionsEnabled(true);
+      document.getElementById('btnNewRound').disabled = true;
+      setStatus('دورك الآن: اختر مجاراة أو زيادة أو انسحاب');
+    }
+
+    function playerAction(action) {
+      if (!roundActive) return;
+
+      if (gameMode === 'online') {
+        if (action === 'fold') {
+          socket.emit('playerMove', { roomId, action: 'fold', bet: 0 });
+          pot = 0;
+          roundActive = false;
+          updateUI();
+          setActionsEnabled(false);
+          document.getElementById('btnNewRound').disabled = false;
+          setStatus('انسحبت من الجولة');
+          return;
+        }
+        const bet = action === 'raise' ? 200 : 100;
+        if (chips < bet) return alert('رصيدك لا يكفي!');
+        chips -= bet;
+        pot += bet;
+        updateUI();
+        setActionsEnabled(false);
+        setStatus('تم إرسال حركتك، بانتظار قرار الخصم...');
+        socket.emit('playerMove', { roomId, action, bet });
+        return;
+      }
+
+      // وضع البوت
+      if (action === 'fold') {
+        pot = 0;
+        roundActive = false;
+        updateUI();
+        setActionsEnabled(false);
+        document.getElementById('btnNewRound').disabled = false;
+        setStatus('انسحبت من الجولة ضد البوت');
+        return;
+      }
+
+      const bet = action === 'raise' ? 200 : 100;
+      if (chips < bet) return alert('رصيدك لا يكفي!');
+      chips -= bet;
+      pot += bet * 2; // البوت يجاري تلقائياً
+      stage++;
+      updateUI();
+
+      if (stage === 2) {
+        renderCards('boardCards', fullBoard.slice(0, 3), false);
+        setStatus('مرحلة الفلوب (Flop) - اختر حركتك');
+      } else if (stage === 3) {
+        renderCards('boardCards', fullBoard.slice(0, 4), false);
+        setStatus('مرحلة التيرن (Turn) - اختر حركتك');
+      } else if (stage === 4) {
+        renderCards('boardCards', fullBoard.slice(0, 5), false);
+        setStatus('المرحلة الأخيرة (River) - اختر حركتك');
+      } else {
+        renderCards('oppCards', oppHand, false);
+        const myScore = evaluateSimple(myHand.concat(fullBoard));
+        const oppScore = evaluateSimple(oppHand.concat(fullBoard));
+        if (myScore >= oppScore) {
+          chips += pot;
+          setStatus('🏆 فزت على البوت وربحت ' + pot + ' فيشة!');
+        } else {
+          setStatus('فاز البوت بهذه الجولة!');
+        }
+        pot = 0;
+        roundActive = false;
+        updateUI();
+        setActionsEnabled(false);
+        document.getElementById('btnNewRound').disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
